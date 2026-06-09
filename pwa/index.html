@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0a0e0a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>remox</title>
+<link rel="stylesheet" href="xterm.min.css" />
+<style>
+  :root {
+    --bg: #0a0e0a;
+    --panel: #11161180;
+    --edge: #1d261d;
+    --phos: #7dd35f;        /* phosphor green */
+    --phos-dim: #3f6b34;
+    --amber: #e8a73c;
+    --red: #e2574c;
+    --ink: #cdd6cd;
+    --ink-dim: #6f7a6f;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; width: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--mono);
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, #16221340, transparent),
+      repeating-linear-gradient(0deg, #ffffff03 0px, #ffffff03 1px, transparent 1px, transparent 3px);
+  }
+  #app { display: flex; flex-direction: column; height: 100dvh; }
+
+  /* ---- Connect gate ---- */
+  #gate {
+    position: absolute; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) 20px 20px;
+    background:
+      radial-gradient(ellipse 90% 60% at 50% 0%, #16221330, transparent),
+      var(--bg);
+  }
+  .card {
+    width: 100%; max-width: 420px;
+    border: 1px solid var(--edge);
+    background: linear-gradient(180deg, #0e130d, #0a0e0a);
+    box-shadow: 0 0 0 1px #000, 0 24px 60px -20px #000;
+    padding: 28px 24px 24px;
+  }
+  .brand {
+    display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px;
+  }
+  .brand h1 {
+    font-size: 26px; letter-spacing: 0.18em; margin: 0;
+    color: var(--phos); text-transform: uppercase;
+    text-shadow: 0 0 14px #7dd35f55;
+  }
+  .brand .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--phos-dim);
+    box-shadow: 0 0 8px var(--phos-dim);
+    align-self: center;
+    transition: all .3s;
+  }
+  .brand .dot.live { background: var(--phos); box-shadow: 0 0 12px var(--phos); animation: pulse 2s infinite; }
+  .tag { color: var(--ink-dim); font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; margin: 0 0 22px; }
+  label { display: block; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-dim); margin: 14px 0 6px; }
+  input {
+    width: 100%; background: #060906; border: 1px solid var(--edge);
+    color: var(--ink); font-family: var(--mono); font-size: 14px;
+    padding: 12px 12px; outline: none; transition: border-color .2s;
+  }
+  input:focus { border-color: var(--phos-dim); }
+  input::placeholder { color: #3a423a; }
+  button.connect {
+    width: 100%; margin-top: 22px; padding: 14px;
+    background: var(--phos); color: #07150a; border: none;
+    font-family: var(--mono); font-weight: 700; font-size: 13px;
+    letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
+    transition: filter .15s, transform .05s;
+  }
+  button.connect:active { transform: translateY(1px); }
+  button.connect:hover { filter: brightness(1.1); }
+  button.connect:disabled { background: var(--phos-dim); color: #0a0e0a; cursor: default; }
+  .status { margin-top: 16px; font-size: 12px; min-height: 18px; letter-spacing: 0.05em; }
+  .status.err { color: var(--red); }
+  .status.ok { color: var(--phos); }
+  .status.warn { color: var(--amber); }
+  .hint { margin-top: 18px; font-size: 10px; line-height: 1.7; color: #4a544a; letter-spacing: 0.04em; }
+  .hint code { color: var(--phos-dim); }
+
+  /* ---- Terminal screen ---- */
+  #screen { flex: 1; display: none; flex-direction: column; }
+  #topbar {
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
+    border-bottom: 1px solid var(--edge);
+    background: var(--panel); backdrop-filter: blur(8px);
+    font-size: 11px; letter-spacing: 0.12em;
+  }
+  #topbar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); transition: background .3s, box-shadow .3s; }
+  #topbar .dot.live { background: var(--phos); box-shadow: 0 0 10px var(--phos); }
+  #topbar .dot.connecting { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: pulse 1s infinite; }
+  #topbar .label { color: var(--ink-dim); text-transform: uppercase; }
+  #topbar .size { margin-left: auto; color: var(--phos-dim); }
+  #topbar button {
+    background: transparent; border: 1px solid var(--edge); color: var(--ink-dim);
+    font-family: var(--mono); font-size: 11px; padding: 5px 9px; cursor: pointer;
+    letter-spacing: 0.1em;
+  }
+  #topbar button:active { color: var(--phos); border-color: var(--phos-dim); }
+  #termwrap { flex: 1; position: relative; overflow: hidden; padding: 6px 4px 0; }
+  #term { height: 100%; width: 100%; }
+
+  /* ---- Key bar (mobile control keys xterm can't easily produce) ---- */
+  #keybar {
+    display: flex; gap: 6px; padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px);
+    border-top: 1px solid var(--edge); background: var(--panel);
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  #keybar button {
+    flex: 0 0 auto; background: #0e130d; border: 1px solid var(--edge);
+    color: var(--ink); font-family: var(--mono); font-size: 12px;
+    padding: 9px 12px; cursor: pointer; letter-spacing: 0.06em; white-space: nowrap;
+  }
+  #keybar button:active { background: var(--phos); color: #07150a; }
+  #keybar button.toggle.on { background: var(--amber); color: #1a1205; border-color: var(--amber); }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .xterm .xterm-viewport::-webkit-scrollbar { width: 6px; }
+  .xterm .xterm-viewport::-webkit-scrollbar-thumb { background: var(--phos-dim); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Connect gate -->
+  <div id="gate">
+    <div class="card">
+      <div class="brand">
+        <span class="dot" id="gateDot"></span>
+        <h1>remox</h1>
+      </div>
+      <p class="tag">remote terminal bridge</p>
+
+      <label for="url">Tunnel base URL</label>
+      <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="https://your-tunnel.example.com" />
+
+      <label for="token">Auth token</label>
+      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="paste token from VS Code" />
+
+      <button class="connect" id="connectBtn">Connect</button>
+      <div class="status" id="gateStatus"></div>
+
+      <p class="hint">
+        In VS Code run <code>Remox: Open Remote Terminal</code>, then
+        <code>Remox: Show Connection Info</code> to copy the token. Expose
+        <code>127.0.0.1:7682</code> with your own tunnel and put auth in front of it.
+      </p>
+    </div>
+  </div>
+
+  <!-- Terminal screen -->
+  <div id="screen">
+    <div id="topbar">
+      <span class="dot" id="connDot"></span>
+      <span class="label" id="connLabel">disconnected</span>
+      <span class="size" id="sizeLabel"></span>
+      <button id="disconnectBtn">EXIT</button>
+    </div>
+    <div id="termwrap"><div id="term"></div></div>
+    <div id="keybar">
+      <button data-seq="\u001b">ESC</button>
+      <button data-seq="\t">TAB</button>
+      <button class="toggle" id="ctrlKey">CTRL</button>
+      <button data-ctrl="c">^C</button>
+      <button data-ctrl="d">^D</button>
+      <button data-ctrl="z">^Z</button>
+      <button data-ctrl="l">^L</button>
+      <button data-seq="\u001b[A">↑</button>
+      <button data-seq="\u001b[B">↓</button>
+      <button data-seq="\u001b[D">←</button>
+      <button data-seq="\u001b[C">→</button>
+      <button data-seq="\r">⏎</button>
+    </div>
+  </div>
+</div>
+
+<script src="xterm.min.js"></script>
+<script src="xterm-addon-fit.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ---- elements ----
+  const gate = document.getElementById("gate");
+  const screen = document.getElementById("screen");
+  const urlInput = document.getElementById("url");
+  const tokenInput = document.getElementById("token");
+  const connectBtn = document.getElementById("connectBtn");
+  const gateStatus = document.getElementById("gateStatus");
+  const gateDot = document.getElementById("gateDot");
+  const connDot = document.getElementById("connDot");
+  const connLabel = document.getElementById("connLabel");
+  const sizeLabel = document.getElementById("sizeLabel");
+  const disconnectBtn = document.getElementById("disconnectBtn");
+  const keybar = document.getElementById("keybar");
+  const ctrlKey = document.getElementById("ctrlKey");
+
+  // ---- restore last connection (URL only; token kept in sessionStorage) ----
+  try {
+    const last = JSON.parse(sessionStorage.getItem("remox.conn") || "null");
+    if (last) { urlInput.value = last.url || ""; tokenInput.value = last.token || ""; }
+  } catch (e) {}
+
+  // ---- terminal ----
+  const term = new Terminal({
+    cursorBlink: true,
+    fontFamily: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace',
+    fontSize: 13,
+    scrollback: 5000,
+    theme: {
+      background: "#0a0e0a", foreground: "#cdd6cd", cursor: "#7dd35f",
+      cursorAccent: "#0a0e0a", selectionBackground: "#3f6b3455",
+      black: "#0a0e0a", red: "#e2574c", green: "#7dd35f", yellow: "#e8a73c",
+      blue: "#5fa8d3", magenta: "#b98fd3", cyan: "#5fd3c4", white: "#cdd6cd",
+      brightBlack: "#3a423a", brightGreen: "#9be77d"
+    }
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+
+  let ws = null;
+  let conn = null;            // {url, token}
+  let allowFit = false;       // becomes true only if server permits remote resize
+  let reconnectTimer = null;
+  let reconnectDelay = 800;   // backoff
+  let manualClose = false;
+
+  function setConn(state) {
+    // state: 'connecting' | 'live' | 'down'
+    connDot.className = "dot" + (state === "live" ? " live" : state === "connecting" ? " connecting" : "");
+    gateDot.className = "dot" + (state === "live" ? " live" : "");
+    connLabel.textContent = state === "live" ? "live" : state === "connecting" ? "connecting…" : "disconnected";
+  }
+
+  function buildWsUrl(base, token) {
+    let u = base.trim().replace(/\/+$/, "");
+    // http(s) -> ws(s)
+    u = u.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+    if (!/^wss?:/.test(u)) {
+      // assume secure tunnel
+      u = "wss://" + u.replace(/^\/+/, "");
+    }
+    return u + "/terminal?token=" + encodeURIComponent(token);
+  }
+
+  async function healthCheck(base, token) {
+    let u = base.trim().replace(/\/+$/, "");
+    if (!/^https?:/.test(u)) u = "https://" + u;
+    try {
+      const r = await fetch(u + "/health", { headers: { "x-remox-token": token } });
+      if (!r.ok) return { ok: false, reason: "HTTP " + r.status };
+      const j = await r.json();
+      return { ok: true, data: j };
+    } catch (e) {
+      return { ok: false, reason: "unreachable" };
+    }
+  }
+
+  function connect() {
+    const url = urlInput.value.trim();
+    const token = tokenInput.value.trim();
+    if (!url || !token) {
+      gateStatus.className = "status err";
+      gateStatus.textContent = "URL and token are required.";
+      return;
+    }
+    conn = { url, token };
+    sessionStorage.setItem("remox.conn", JSON.stringify(conn));
+    manualClose = false;
+    reconnectDelay = 800;
+    gateStatus.className = "status warn";
+    gateStatus.textContent = "connecting…";
+    connectBtn.disabled = true;
+    openSocket(true);
+  }
+
+  function openSocket(firstTime) {
+    if (!conn) return;
+    setConn("connecting");
+    const wsUrl = buildWsUrl(conn.url, conn.token);
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (e) {
+      onSocketFail("bad URL");
+      return;
+    }
+    ws.binaryType = "arraybuffer";
+
+    ws.onopen = function () {
+      reconnectDelay = 800;
+      if (firstTime) enterTerminal();
+      setConn("live");
+    };
+
+    ws.onmessage = function (ev) {
+      if (typeof ev.data === "string") {
+        handleControl(ev.data);
+      } else {
+        term.write(new Uint8Array(ev.data));
+      }
+    };
+
+    ws.onclose = function () {
+      setConn("down");
+      if (manualClose) return;
+      scheduleReconnect();
+    };
+
+    ws.onerror = function () {
+      if (firstTime) onSocketFail("connection failed");
+    };
+  }
+
+  function onSocketFail(reason) {
+    connectBtn.disabled = false;
+    gateStatus.className = "status err";
+    gateStatus.textContent = reason + ". Check URL, token, and that a terminal is open in VS Code.";
+  }
+
+  function handleControl(text) {
+    let msg;
+    try { msg = JSON.parse(text); } catch (e) { return; }
+    if (msg.type === "hello" || msg.type === "size") {
+      applyServerSize(msg.cols, msg.rows);
+    } else if (msg.type === "error") {
+      onSocketFail(msg.message || "server error");
+      if (ws) { manualClose = true; ws.close(); }
+    } else if (msg.type === "exit") {
+      term.write("\r\n\x1b[33m[ shell exited (code " + msg.code + ") ]\x1b[0m\r\n");
+    } else if (msg.type === "pong") {
+      /* keepalive ack */
+    }
+  }
+
+  // D4: follow the server (local) size exactly. PWA does not drive size; we
+  // resize the xterm grid to match the local terminal and letterbox to fit.
+  let lastSize = { cols: 0, rows: 0 };
+  function applyServerSize(cols, rows) {
+    if (!cols || !rows) return;
+    lastSize = { cols: cols, rows: rows };
+    term.resize(cols, rows);
+    sizeLabel.textContent = cols + "×" + rows;
+    letterbox(cols, rows);
+  }
+
+  // Scale the terminal element so a fixed cols×rows grid fits the screen,
+  // preserving the exact clone (no reflow) per D4.
+  function letterbox(cols, rows) {
+    const wrap = document.getElementById("termwrap");
+    const el = document.getElementById("term");
+    el.style.transformOrigin = "top left";
+    el.style.transform = "none";
+    // Let xterm render at natural size first.
+    requestAnimationFrame(function () {
+      const natW = el.scrollWidth || el.clientWidth;
+      const natH = el.scrollHeight || el.clientHeight;
+      if (!natW || !natH) return;
+      const availW = wrap.clientWidth - 8;
+      const availH = wrap.clientHeight - 6;
+      const scale = Math.min(availW / natW, availH / natH, 1.6);
+      if (isFinite(scale) && scale > 0) {
+        el.style.transform = "scale(" + scale + ")";
+      }
+    });
+  }
+
+  function enterTerminal() {
+    gate.style.display = "none";
+    screen.style.display = "flex";
+    if (!term.element) {
+      term.open(document.getElementById("term"));
+    }
+    term.focus();
+    // input -> server (raw bytes)
+    term.onData(function (d) {
+      sendInput(d);
+    });
+  }
+
+  function sendInput(str) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(new TextEncoder().encode(str));
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    setConn("connecting");
+    reconnectTimer = setTimeout(function () {
+      openSocket(false);
+    }, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 1.7, 8000);
+  }
+
+  function disconnect() {
+    manualClose = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (ws) ws.close();
+    ws = null;
+    screen.style.display = "none";
+    gate.style.display = "flex";
+    connectBtn.disabled = false;
+    gateStatus.className = "status";
+    gateStatus.textContent = "";
+    setConn("down");
+  }
+
+  // ---- key bar (control keys hard to produce on mobile soft keyboards) ----
+  let ctrlArmed = false;
+  ctrlKey.addEventListener("click", function () {
+    ctrlArmed = !ctrlArmed;
+    ctrlKey.classList.toggle("on", ctrlArmed);
+    term.focus();
+  });
+  keybar.addEventListener("click", function (e) {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.seq !== undefined) {
+      sendInput(btn.dataset.seq);
+    } else if (btn.dataset.ctrl) {
+      const c = btn.dataset.ctrl.toLowerCase().charCodeAt(0) - 96; // ^A=1 ...
+      sendInput(String.fromCharCode(c));
+    }
+    if (ctrlArmed && btn.dataset.seq === undefined) {
+      ctrlArmed = false; ctrlKey.classList.remove("on");
+    }
+    term.focus();
+  });
+
+  // If CTRL armed and a normal key typed via xterm, convert to control char.
+  term && term.attachCustomKeyEventHandler && term.attachCustomKeyEventHandler(function (ev) {
+    if (ctrlArmed && ev.type === "keydown" && ev.key.length === 1) {
+      const code = ev.key.toLowerCase().charCodeAt(0);
+      if (code >= 97 && code <= 122) {
+        sendInput(String.fromCharCode(code - 96));
+        ctrlArmed = false; ctrlKey.classList.remove("on");
+        ev.preventDefault();
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // ---- keepalive ping ----
+  setInterval(function () {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "ping", t: Date.now() }));
+    }
+  }, 20000);
+
+  // ---- re-letterbox on viewport changes (rotate / keyboard) ----
+  window.addEventListener("resize", function () {
+    if (lastSize.cols) letterbox(lastSize.cols, lastSize.rows);
+  });
+
+  // ---- events ----
+  connectBtn.addEventListener("click", connect);
+  tokenInput.addEventListener("keydown", function (e) { if (e.key === "Enter") connect(); });
+  disconnectBtn.addEventListener("click", disconnect);
+
+  // refocus on tap into terminal area
+  document.getElementById("termwrap").addEventListener("click", function () { term.focus(); });
+})();
+</script>
+</body>
+</html>

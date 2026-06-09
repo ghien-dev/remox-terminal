@@ -1,0 +1,91 @@
+{
+  "name": "remox-terminal",
+  "displayName": "Remox Terminal",
+  "description": "A control plane for your coding agent. Get pinged the moment Claude Code needs you, approve from your phone, drop into the full terminal only when you want to. Open-source, you bring your own tunnel.",
+  "version": "0.1.0",
+  "publisher": "remox",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "terminal",
+    "remote",
+    "claude code",
+    "pwa",
+    "mobile"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "remox.openTerminal",
+        "title": "Remox: Open Remote Terminal",
+        "category": "Remox"
+      },
+      {
+        "command": "remox.showConnectionInfo",
+        "title": "Remox: Show Connection Info (URL & Token)",
+        "category": "Remox"
+      },
+      {
+        "command": "remox.regenerateToken",
+        "title": "Remox: Regenerate Auth Token",
+        "category": "Remox"
+      },
+      {
+        "command": "remox.restartServer",
+        "title": "Remox: Restart Local Server",
+        "category": "Remox"
+      }
+    ],
+    "configuration": {
+      "title": "Remox Terminal",
+      "properties": {
+        "remox.port": {
+          "type": "number",
+          "default": 7682,
+          "description": "Local TCP port the Remox API binds to (always on 127.0.0.1)."
+        },
+        "remox.shell": {
+          "type": "string",
+          "default": "",
+          "description": "Shell executable to spawn. Empty = system default (bash/zsh on POSIX, powershell on Windows)."
+        },
+        "remox.scrollbackBytes": {
+          "type": "number",
+          "default": 65536,
+          "description": "How many bytes of recent terminal output to keep for replay on reconnect."
+        },
+        "remox.allowRemoteResize": {
+          "type": "boolean",
+          "default": false,
+          "description": "If true, the PWA may drive the terminal size. Default false: PWA follows the local size (exact clone)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.13.1",
+    "node-pty": "^1.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.7.2",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.5.10",
+    "typescript": "^5.4.0"
+  }
+}
